@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doujin Shop · money editor</title>
+<style>
+  :root {
+    --counter:#3b4048; --paper:#f7f4ec; --ink:#23211d; --faint:#7d776b; --rule:#a59f92;
+    --warn-bg:#fff4c2; --warn-ink:#5a4500; --warn-line:#b08a00;
+    --err-bg:#fde3e3; --err-ink:#7a1515; --err-line:#b33;
+    --ok-bg:#e3f3df; --ok-ink:#1f5a17; --ok-line:#4c9a3f;
+    --tag:#ffd400; --stamp:#c8282e;
+    --mono: "Courier New", Courier, "Lucida Console", monospace;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--counter); color:var(--ink); font:15px/1.45 var(--mono);
+         display:flex; justify-content:center; align-items:flex-start; padding:36px 14px 60px; }
+  .receipt { position:relative; width:100%; max-width:400px; background:var(--paper); padding:26px 24px 34px;
+             box-shadow:0 14px 30px rgba(0,0,0,.35); }
+  /* torn top and bottom edges */
+  .receipt::before, .receipt::after { content:""; position:absolute; left:0; right:0; height:10px;
+    background:linear-gradient(-45deg, var(--paper) 5px, transparent 0) 0 0/10px 10px repeat-x,
+               linear-gradient(45deg, var(--paper) 5px, transparent 0) 0 0/10px 10px repeat-x; }
+  .receipt::before { top:-10px; transform:scaleY(-1); }
+  .receipt::after { bottom:-10px; }
+  .head { text-align:center; }
+  .head .shop { font-size:22px; letter-spacing:.14em; font-weight:bold; }
+  .head .jp { font-size:12px; color:var(--faint); letter-spacing:.3em; }
+  .head .no { font-size:12px; color:var(--faint); margin-top:4px; }
+  .rule { border:0; border-top:1px dashed var(--rule); margin:12px 0; }
+  .rule.double { border-top:3px double var(--rule); }
+  .line { display:flex; justify-content:space-between; gap:12px; font-size:14px; padding:1px 0; }
+  .line span:last-child { text-align:right; word-break:break-all; }
+  .line.big { font-size:18px; font-weight:bold; }
+  .muted { color:var(--faint); }
+  .center { text-align:center; }
+  label.pick { display:block; text-align:center; padding:14px 10px; border:1px dashed var(--ink); cursor:pointer; background:#fff; }
+  label.pick:hover, label.pick.over { background:#fffbe6; }
+  label.pick input { display:none; }
+  label.pick small { display:block; color:var(--faint); font-size:12px; margin-top:2px; }
+  .field label { display:block; font-size:13px; margin-bottom:4px; }
+  .money { display:flex; align-items:center; background:#fff; border:1px solid #9d978a; }
+  .money span { padding:0 0 0 10px; font-size:24px; }
+  .money input { flex:1; min-width:0; border:0; background:transparent; font:24px var(--mono); color:var(--ink);
+                 text-align:right; padding:8px 10px; }
+  .money input:focus { outline:none; }
+  .money:focus-within { outline:2px solid var(--ink); outline-offset:1px; }
+  .money.bad { border-color:var(--err-line); }
+  .tag { display:inline-block; background:var(--tag); font-size:12px; padding:2px 7px; transform:rotate(-3deg); margin-top:8px; }
+  .fielderr { color:var(--err-ink); font-size:13px; min-height:1.3em; margin-top:4px; }
+  .note { font-size:13px; padding:8px 10px; margin-top:10px; line-height:1.45; border:1px dashed; }
+  .note b { font-weight:bold; }
+  .note.warn { background:var(--warn-bg); color:var(--warn-ink); border-color:var(--warn-line); }
+  .note.err  { background:var(--err-bg);  color:var(--err-ink);  border-color:var(--err-line); }
+  .note.ok   { background:var(--ok-bg);   color:var(--ok-ink);   border-color:var(--ok-line); }
+  .note code, .fname, .fname-dup { font-family:var(--mono); background:rgba(0,0,0,.07); padding:0 3px; }
+  button { font:14px var(--mono); cursor:pointer; }
+  button.sec { display:block; margin-top:8px; padding:6px 10px; background:#fff; color:var(--ink); border:1px solid var(--ink); }
+  button.sec:hover { background:#f0ede4; }
+  button.main { display:block; width:100%; margin-top:14px; padding:11px; font-size:16px; letter-spacing:.08em;
+                background:var(--ink); color:var(--paper); border:0; }
+  button.main:hover:not(:disabled) { background:#000; }
+  button.main:disabled { opacity:.4; cursor:not-allowed; }
+  .check { display:flex; gap:8px; align-items:flex-start; margin-top:10px; font-size:14px; cursor:pointer; }
+  .check input { width:17px; height:17px; margin-top:2px; accent-color:var(--ink); flex:none; }
+  .stamp { display:inline-block; margin:12px 0 4px; border:3px solid var(--stamp); color:var(--stamp);
+           font:bold 18px var(--mono); letter-spacing:.12em; padding:4px 12px; transform:rotate(-6deg); opacity:.85; }
+  details.where { margin-top:10px; border:1px dashed var(--rule); padding:6px 10px; font-size:13px; background:#fff; }
+  details.where summary { cursor:pointer; }
+  details.where p { margin:8px 0 4px; }
+  .path { display:block; font:12px/1.4 var(--mono); background:#f0ede4; border:1px solid #d6d0c2; padding:6px 8px; word-break:break-all; }
+  .path i { font-style:normal; background:var(--tag); padding:0 2px; }
+  .copyrow { display:flex; gap:6px; align-items:stretch; }
+  .copyrow .path { flex:1; }
+  .copyrow button { flex:none; padding:0 10px; background:#fff; border:1px solid var(--ink); }
+  table.slots { width:100%; border-collapse:collapse; margin-top:4px; }
+  table.slots td { padding:2px 0; border-bottom:1px dotted #cfc8b8; }
+  table.slots td:last-child { text-align:right; }
+  .barcode { height:34px; margin:14px auto 0; width:70%;
+             background:repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 4px, var(--ink) 4px 5px, transparent 5px 8px, var(--ink) 8px 11px, transparent 11px 12px); }
+  .foot { text-align:center; color:var(--faint); font-size:11px; margin-top:8px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="receipt" id="receipt">
+  <div class="head">
+    <div class="shop">DOUJIN SHOP</div>
+    <div class="jp">同人ショップ</div>
+    <div class="no" id="recno">— money editor · receipt #0000 —</div>
+  </div>
+  <hr class="rule">
+
+  <!-- Step 1: load -->
+  <div id="loadbox">
+    <label class="pick" id="drop">Open your save file…<small>Click or drop the .json save here</small>
+      <input type="file" id="file" accept=".json,application/json"></label>
+    <details class="where">
+      <summary>Where's my save?</summary>
+      <p>By default your saves are in:</p>
+      <code class="path">C:\Users\<i>YourUsername</i>\AppData\LocalLow\Yonekodo Works\Doujin Shop Simulator</code>
+      <p>Quickest way there: copy this, paste it into the File Explorer address bar and press Enter. It fills in your username for you.</p>
+      <div class="copyrow"><code class="path" id="shortpath">%USERPROFILE%\AppData\LocalLow\Yonekodo Works\Doujin Shop Simulator</code><button type="button" id="copy">Copy</button></div>
+      <p>Save slots:</p>
+      <table class="slots">
+        <tr><td>Slot 1</td><td>hshop_main.json</td></tr>
+        <tr><td>Slot 2</td><td>hshop_slot2.json</td></tr>
+        <tr><td>Slot 3</td><td>hshop_slot3.json</td></tr>
+      </table>
+      <p class="muted">AppData is a hidden folder. Pasting the path works even if you can't see it while browsing.</p>
+    </details>
+  </div>
+
+  <!-- Receipt body (after load) -->
+  <div id="body" class="hidden">
+    <div class="line"><span>Slot</span><span id="r-slot"></span></div>
+    <div class="line"><span>File</span><span id="r-file"></span></div>
+    <div class="line"><span>Saved at</span><span id="r-saved"></span></div>
+    <div class="line"><span>Day</span><span id="r-day"></span></div>
+    <div class="line"><span>Shop level</span><span id="r-level"></span></div>
+    <hr class="rule">
+    <div class="line big"><span>OLD BALANCE</span><span id="r-old"></span></div>
+    <hr class="rule">
+
+    <div id="editbox">
+      <div class="field">
+        <label for="amount">Enter new balance</label>
+        <div class="money" id="moneybox"><span>¥</span><input type="text" id="amount" inputmode="numeric" autocomplete="off" spellcheck="false"></div>
+        <div class="fielderr" id="fielderr"></div>
+        <div id="pricetag" class="hidden"><span class="tag" id="tagtext"></span></div>
+      </div>
+
+      <div class="note warn"><b>Back up first.</b> Keep a copy of your original save somewhere safe, and close the game before swapping files.
+        <button type="button" class="sec" id="dlbackup">Save a backup copy</button>
+        <span id="backupinfo" class="hidden" style="display:block;margin-top:6px">Saved as <code id="backupname"></code>. To restore it, remove <code>.backup</code> from the name.</span>
+      </div>
+      <label class="check"><input type="checkbox" id="backup"> I've backed up my original save</label>
+
+      <div class="note warn"><b>Check the file name.</b> If your Downloads folder already has <span class="fname"></span>, your browser will call the new one something like <span class="fname-dup"></span>. Rename it to exactly <span class="fname"></span> before putting it back in the save folder.</div>
+
+      <button class="main" id="print" disabled>PRINT RECEIPT</button>
+    </div>
+
+    <!-- Printed result -->
+    <div id="printed" class="hidden">
+      <div class="line big"><span>NEW BALANCE</span><span id="r-new"></span></div>
+      <div class="line"><span>Change</span><span id="r-diff"></span></div>
+      <div class="center"><span class="stamp">PRINTED</span></div>
+      <hr class="rule double">
+      <div class="center">*** THANK YOU ***</div>
+      <div class="center" style="font-size:13px;margin-top:4px">ありがとうございました</div>
+      <div class="center" style="font-size:12px">またのご来店をお待ちしております</div>
+      <div class="center muted" style="font-size:11px;margin:2px 0 8px">We look forward to your next visit!</div>
+      <div class="center muted" style="font-size:12px">Replace your save with the downloaded file, then start the game.</div>
+      <button class="main" id="restart">START OVER</button>
+    </div>
+  </div>
+
+  <div id="msgs"></div>
+  <div class="barcode" aria-hidden="true"></div>
+  <div class="foot">Runs in your browser. Your original file is never modified.</div>
+</div>
+
+<script>
+const MAX_MONEY = 2000000000;    // below the 32-bit limit (2,147,483,647) to leave room for in-game earnings
+const TESTED_VERSION = 2;
+const SLOTS = { "hshop_main.json": "Slot 1", "hshop_slot2.json": "Slot 2", "hshop_slot3.json": "Slot 3" };
+// Browsers add " (1)" etc. to duplicate downloads; strip it to recognise the slot.
+const baseName = n => n.replace(/ \(\d+\)(?=\.[^.]+$)/, "");
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+const yen = n => (n < 0 ? "-¥" : "¥") + fmt(Math.abs(n));
+let S = null;
+
+class SaveError extends Error { constructor(title, body) { super(title); this.title = title; this.body = body; } }
+
+function note(kind, title, body) {
+  const d = document.createElement("div"); d.className = "note " + kind;
+  const b = document.createElement("b"); b.textContent = title; d.appendChild(b);
+  if (body) d.appendChild(document.createTextNode(" " + body));
+  $("msgs").appendChild(d);
+}
+const clearNotes = () => $("msgs").replaceChildren();
+
+function countBytes(b, seq) {
+  let n = 0;
+  outer: for (let i = 0; i + seq.length <= b.length; i++) {
+    for (let j = 0; j < seq.length; j++) if (b[i + j] !== seq[j]) continue outer;
+    n++; i += seq.length - 1;
+  }
+  return n;
+}
+
+async function loadSave(file) {
+  if (!file.size) throw new SaveError("The file is empty.", "Pick a save from a game you've played.");
+  if (file.size > 50 * 1024 * 1024) throw new SaveError("That file is far too big to be a save.", "Check you picked the right file.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) throw new SaveError("This file is compressed, not a plain save.", "This game's saves are plain text. Check you picked the right file.");
+  const bom = bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+  const body = bom ? bytes.subarray(3) : bytes;
+  if (countBytes(body, [0xEF, 0xBF, 0xBD]) > 0)
+    throw new SaveError("The save file looks damaged.", "It contains broken characters, which usually means it was opened or copied with the wrong encoding. Use the original file from your save folder.");
+
+  let text;
+  try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body); }
+  catch { throw new SaveError("This doesn't look like a game save.", "The file isn't readable text."); }
+  if (!/^\s*\{/.test(text)) throw new SaveError("This doesn't look like a game save.", "Pick the .json save from the game's save folder.");
+
+  let data;
+  try { data = JSON.parse(text); }
+  catch (e) { throw new SaveError("The save data is unreadable.", "It may be cut off or corrupted (" + e.message + ")."); }
+
+  if (!data || typeof data !== "object" || !data.economy || typeof data.economy !== "object")
+    throw new SaveError("Couldn't find the money in this save.", "There's no economy section. It may be an empty slot or a different file.");
+  const money = data.economy.money;
+  if (!Number.isInteger(money))
+    throw new SaveError("Couldn't find the money in this save.", money === undefined ? "The money value is missing." : "The money value isn't a whole number.");
+
+  const re = /("money"\s*:\s*)(-?\d+)(?=\s*[,}])/g;
+  const matches = [...text.matchAll(re)];
+  if (matches.length !== 1)
+    throw new SaveError("Couldn't pin down the money value.", "Found " + matches.length + " candidates in the file, so nothing will be changed.");
+  const m = matches[0], start = m.index + m[1].length, end = start + m[2].length;
+  if (Number(m[2]) !== money) throw new SaveError("The money value didn't check out.", "Nothing will be changed.");
+
+  const warnings = [];
+  if (data.version !== TESTED_VERSION)
+    warnings.push("This save uses format version " + data.version + " (the editor was tested on version " + TESTED_VERSION + "). Check your money in-game after loading.");
+  if (money < 0) warnings.push("Your current balance is negative.");
+
+  return { name: file.name, bytes, bom, text, data, money, start, end, warnings };
+}
+
+function parseMoney(str) {
+  const t = str.trim();
+  if (t === "") return { err: "Enter an amount." };
+  if (!/^\d+$/.test(t) && !/^\d{1,3}([ ,.'\u00a0\u202f]\d{3})+$/.test(t))
+    return { err: "Whole numbers only (no minus sign or decimals)." };
+  const v = Number(t.replace(/\D/g, ""));
+  if (!Number.isSafeInteger(v) || v > MAX_MONEY) return { err: "Max is " + yen(MAX_MONEY) + ". Higher risks the money overflowing in-game." };
+  return { v };
+}
+
+function refresh() {
+  if (!S) { $("print").disabled = true; return; }
+  const r = parseMoney($("amount").value);
+  $("moneybox").classList.toggle("bad", !!r.err);
+  $("fielderr").textContent = r.err || "";
+  if (r.err || r.v === S.money) $("pricetag").classList.add("hidden");
+  else {
+    const d = r.v - S.money;
+    $("tagtext").textContent = "NEW TOTAL " + yen(r.v) + " (" + (d > 0 ? "+" : "-") + yen(Math.abs(d)) + ")";
+    $("pricetag").classList.remove("hidden");
+  }
+  $("print").disabled = !!r.err || r.v === S.money || !$("backup").checked;
+}
+
+function download(bytes, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function reset() {
+  S = null; clearNotes();
+  $("body").classList.add("hidden"); $("loadbox").classList.remove("hidden");
+  $("printed").classList.add("hidden"); $("editbox").classList.remove("hidden");
+  $("file").value = "";
+  $("recno").textContent = "— money editor · receipt #0000 —";
+}
+
+async function handleFile(file) {
+  reset();
+  try {
+    S = await loadSave(file);
+    const d = S.data;
+    $("recno").textContent = "— money editor · receipt #" + String(d.nextReceipt ?? 0).padStart(4, "0") + " —";
+    $("r-file").textContent = S.name;
+    const slot = SLOTS[baseName(S.name).toLowerCase()];
+    $("r-slot").textContent = slot || "unknown";
+    if (!slot) note("warn", "Heads up.", "The game's save files are named hshop_main.json, hshop_slot2.json and hshop_slot3.json. This file is called " + S.name + ", so make sure it ends up with the right name in the save folder.");
+    else if (baseName(S.name) !== S.name) note("warn", "Heads up.", "This file is called " + S.name + ". The edited copy will download as " + baseName(S.name) + ", the name the game expects.");
+    $("r-saved").textContent = d.savedAt ?? "?";
+    $("r-day").textContent = d.day ?? "?";
+    $("r-level").textContent = d.shopLevel ?? "?";
+    $("r-old").textContent = yen(S.money);
+    S.out = baseName(S.name);
+    const dot = S.out.lastIndexOf(".");
+    const dup = dot > 0 ? S.out.slice(0, dot) + " (1)" + S.out.slice(dot) : S.out + " (1)";
+    document.querySelectorAll(".fname").forEach(el => el.textContent = S.out);
+    document.querySelectorAll(".fname-dup").forEach(el => el.textContent = dup);
+    $("backupname").textContent = S.out + ".backup";
+    $("backupinfo").classList.add("hidden"); $("dlbackup").textContent = "Save a backup copy";
+    $("backup").checked = false; $("amount").value = String(S.money);
+    S.warnings.forEach(w => note("warn", "Heads up.", w));
+    $("loadbox").classList.add("hidden"); $("body").classList.remove("hidden");
+    refresh(); $("amount").focus(); $("amount").select();
+  } catch (e) {
+    S = null;
+    if (e instanceof SaveError) note("err", e.title, e.body + " Your file was not changed.");
+    else note("err", "Something went wrong reading the file.", "Your file was not changed. (" + (e && e.message || e) + ")");
+  }
+}
+
+function buildEdited(v) {
+  const newText = S.text.slice(0, S.start) + String(v) + S.text.slice(S.end);
+  // Verify: identical to the original except economy.money.
+  const after = JSON.parse(newText);
+  const expected = JSON.parse(S.text); expected.economy.money = v;
+  if (JSON.stringify(after) !== JSON.stringify(expected) || after.economy.money !== v)
+    throw new SaveError("Safety check failed.", "Something other than the money would have changed.");
+  const enc = new TextEncoder().encode(newText);
+  if (!S.bom) return enc;
+  const out = new Uint8Array(enc.length + 3); out.set([0xEF, 0xBB, 0xBF]); out.set(enc, 3); return out;
+}
+
+$("file").addEventListener("change", e => { const f = e.target.files[0]; if (f) handleFile(f); });
+const drop = $("drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => {
+  const files = e.dataTransfer.files;
+  if (files.length > 1) { clearNotes(); note("err", "Drop one file at a time.", ""); return; }
+  if (files[0]) handleFile(files[0]);
+});
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => e.preventDefault());
+
+$("amount").addEventListener("input", refresh);
+$("backup").addEventListener("change", refresh);
+
+$("dlbackup").addEventListener("click", () => {
+  if (!S) return;
+  try {
+    download(S.bytes, S.out + ".backup");
+    $("backupinfo").classList.remove("hidden");
+    $("dlbackup").textContent = "Backup saved · save again";
+    $("backup").checked = true; refresh();
+  } catch (e) { note("err", "Couldn't create the backup.", "Copy your save file by hand instead. (" + (e && e.message || e) + ")"); }
+});
+
+$("print").addEventListener("click", () => {
+  if (!S || !$("backup").checked) { refresh(); return; }
+  const r = parseMoney($("amount").value);
+  if (r.err) { refresh(); return; }
+  clearNotes();
+  try {
+    download(buildEdited(r.v), S.out);
+    const d = r.v - S.money;
+    $("r-new").textContent = yen(r.v);
+    $("r-diff").textContent = (d >= 0 ? "+" : "-") + "¥" + fmt(Math.abs(d));
+    $("editbox").classList.add("hidden"); $("printed").classList.remove("hidden");
+    const out = S.out;
+    printOut(() => note("ok", "Downloaded " + out + ".", "Check it's named exactly " + out + " in your Downloads folder (not with \"(1)\" added), then put it in your save folder in place of the old one."));
+  } catch (e) {
+    if (e instanceof SaveError) note("err", e.title, e.body + " No file was downloaded.");
+    else note("err", "Something went wrong building the file.", "No file was downloaded. (" + (e && e.message || e) + ")");
+  }
+});
+
+// Receipt-printer effect: the printed part feeds out in small jerky steps, then the stamp lands.
+function printOut(done) {
+  const el = $("printed"), stamp = el.querySelector(".stamp");
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || !el.animate) { done(); return; }
+  const h = el.scrollHeight;
+  el.style.overflow = "hidden"; stamp.style.opacity = "0";
+  $("restart").disabled = true;
+  const feed = el.animate([{ height: "0px" }, { height: h + "px" }],
+                          { duration: Math.min(2200, 300 + h * 6), easing: "steps(" + Math.max(8, Math.round(h / 14)) + ", end)" });
+  feed.onfinish = () => {
+    el.style.overflow = ""; $("restart").disabled = false;
+    stamp.style.opacity = "";
+    stamp.animate([{ transform: "rotate(-6deg) scale(2.2)", opacity: 0 },
+                   { transform: "rotate(-6deg) scale(0.92)", opacity: .9, offset: .7 },
+                   { transform: "rotate(-6deg) scale(1)", opacity: .85 }],
+                  { duration: 320, easing: "ease-out" });
+    done();
+  };
+}
+
+$("restart").addEventListener("click", reset);
+$("copy").addEventListener("click", async () => {
+  const btn = $("copy");
+  try { await navigator.clipboard.writeText($("shortpath").textContent); btn.textContent = "Copied"; }
+  catch {
+    const r = document.createRange(); r.selectNodeContents($("shortpath"));
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "Ctrl+C";
+  }
+  setTimeout(() => { btn.textContent = "Copy"; }, 2000);
+});
+</script>
+</body>
+</html>
